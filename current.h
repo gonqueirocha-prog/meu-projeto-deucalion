@@ -50,7 +50,10 @@ typedef struct Current {
 	float3 *J;		///< Pointer to grid cell 0
 	
 	float3 *J_buf;	///< Current density buffer (includes guard cells)
-	
+
+	float3 *d_J;     ///< Device pointer to grid cell 0
+        float3 *d_J_buf; ///< Device current density buffer (GPU)
+
 	int nx;			///< Number of grid points (excluding guard cells)
 	int gc[2];		///< Number of guard cells (lower/upper)
 	

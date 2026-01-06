@@ -17,6 +17,7 @@
 
 #include "zdf.h"
 
+void launch_current_update_gc_cuda(t_current* current);
 
 void current_smooth( t_current* const current );
 
@@ -28,6 +29,9 @@ void current_smooth( t_current* const current );
  * @param box       Physical box size
  * @param dt        Simulation time step
  */
+
+#include <cuda_runtime.h> 
+
 void current_new( t_current *current, int nx, float box, float dt )
 {
     // Number of guard cells for linear interpolation
@@ -69,7 +73,27 @@ void current_new( t_current *current, int nx, float box, float dt )
     // Zero initial current
     // This is only relevant for diagnostics, current is always zeroed before deposition
     current_zero( current );
+
+    size_t size_elements = gc[0] + nx + gc[1];
+    size_t size_bytes = size_elements * sizeof( float3 );
     
+    current->J_buf = malloc( size_bytes );
+    assert( current->J_buf );
+
+    // Alocar o buffer de corrente na GPU
+    cudaMalloc((void**)&current->d_J_buf, size_bytes);
+    
+    // Configurar o ponteiro d_J para apontar para a célula [0] (contornando os guard cells)
+    current->d_J = current->d_J_buf + gc[0];
+    
+    // Limpar a corrente na GPU inicialmente
+    cudaMemset(current->d_J_buf, 0, size_bytes);
+
+    // Resto da inicialização (nx, box, dx, etc.)
+    current->nx = nx;
+    current->gc[0] = gc[0];
+    current->gc[1] = gc[1];
+    current->J = current->J_buf + gc[0];
 }
 
 /**
@@ -79,10 +103,11 @@ void current_new( t_current *current, int nx, float box, float dt )
  */
 void current_delete( t_current *current )
 {
-    free( current->J_buf );
-    
+    if (current->J_buf) free( current->J_buf );
+    if (current->d_J_buf) cudaFree( current->d_J_buf );
+
     current->J_buf = NULL;
-    
+    current->d_J_buf = NULL;
 }
 
 /**
@@ -97,7 +122,7 @@ void current_zero( t_current *current )
     
     size = (current->gc[0] + current->nx + current->gc[1]) * sizeof( float3 );
     memset( current->J_buf, 0, size );
-    
+    cudaMemset( current->d_J_buf, 0, size );
 }
 
 /**
@@ -112,23 +137,8 @@ void current_zero( t_current *current )
 void current_update_gc( t_current *current )
 {
     if ( current -> bc_type == CURRENT_BC_PERIODIC ) {
-        float3* restrict const J = current -> J;
-        const int nx = current -> nx;
-
-        // lower - add the values from upper boundary ( both gc and inside box )
-        for (int i=-current->gc[0]; i<current->gc[1]; i++) {
-            J[ i ].x += J[ nx + i ].x;
-            J[ i ].y += J[ nx + i ].y;
-            J[ i ].z += J[ nx + i ].z;
-        }
-        
-        // upper - just copy the values from the lower boundary 
-        for (int i=-current->gc[0]; i<current->gc[1]; i++) {
-            J[ nx + i ].x = J[ i ].x;
-            J[ nx + i ].y = J[ i ].y;
-            J[ nx + i ].z = J[ i ].z;
-        }
-    }
+        launch_current_update_gc_cuda(current);
+       }
 }
 
 /**
@@ -166,6 +176,8 @@ void current_update( t_current *current )
  */
 void current_report( const t_current *current, const int jc )
 {
+	size_t size = (current->gc[0] + current->nx + current->gc[1]) * sizeof( float3 );
+	cudaMemcpy(current->J_buf, current->d_J_buf, size, cudaMemcpyDeviceToHost);
 	if ( jc < 0 || jc > 2 ) {
 		fprintf(stderr, "(*error*) Invalid current component (jc) selected, returning\n");
 		return;

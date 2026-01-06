@@ -33,7 +33,7 @@ int report( int n, int ndump )
 
 /**
  * @brief Advance simulation 1 iteration
- * 
+ *
  * A complete iteration consists of:
  * 1. Zeroing current density
  * 2. Advancing particle species and depositing electric current
@@ -50,9 +50,16 @@ void sim_iter( t_simulation* sim ) {
 
 	// Update current boundary conditions and advance iteration
 	current_update( &sim -> current );
-
+	
+	int total_j_size = sim->current.nx + sim->current.gc[0] + sim->current.gc[1];
+	cudaMemcpy(sim->current.J, sim->current.d_J, total_j_size * sizeof(float3), cudaMemcpyDeviceToHost);
+	
 	// Advance EM fields
 	emf_advance( &sim -> emf, &sim -> current );
+
+	size_t emf_size = (sim->emf.gc[0] + sim->emf.nx + sim->emf.gc[1]) * sizeof(float3);
+	cudaMemcpy(sim->emf.d_E_buf, sim->emf.E_buf, emf_size, cudaMemcpyHostToDevice);
+	cudaMemcpy(sim->emf.d_B_buf, sim->emf.B_buf, emf_size, cudaMemcpyHostToDevice);
 }
 
 /**
@@ -183,6 +190,8 @@ void sim_report_energy( t_simulation* sim )
 	double emf_energy[6];
 	double part_energy[ sim -> n_species ];
 
+	int total_cells = sim->emf.nx + sim->emf.gc[0] + sim->emf.gc[1];
+
 	emf_get_energy( &sim -> emf, emf_energy );
 	double tot_emf = emf_energy[0];
 	for( i = 1; i < 6; i++ ){
@@ -191,10 +200,20 @@ void sim_report_energy( t_simulation* sim )
 
 	double tot_part = 0;
 	for( i = 0; i < sim -> n_species; i++ ){
-		part_energy[i] = sim -> species[i].energy;
-		tot_part += part_energy[i];
-	}
-
+		t_species* spec = &sim->species[i];	
+		
+		cudaMemcpy(sim->species[i].part, sim->species[i].d_part, 
+                   	   sim->species[i].np * sizeof(t_part), cudaMemcpyDeviceToHost);
+		double total_en_spec = 0;
+        	for (int p = 0; p < spec->np; p++) {
+            		float u2 = spec->part[p].ux * spec->part[p].ux + 
+                		   spec->part[p].uy * spec->part[p].uy + 
+                        	   spec->part[p].uz * spec->part[p].uz;
+            		total_en_spec += sqrt(1.0 + u2) - 1.0;
+        	}
+        	spec->energy = total_en_spec * fabs(spec->q / spec->m_q);
+        	tot_part += spec->energy;
+    	}
 	printf("Energy (fields | particles | total) = %e %e %e\n",
 		tot_emf, tot_part, tot_emf+tot_part);
 
@@ -207,23 +226,36 @@ void sim_report_energy( t_simulation* sim )
  */
 void sim_report_energy_ret( t_simulation* sim, double* energy )
 {
-	int i;
+        int i;
 
-	double emf_energy[6];
-	double part_energy[ sim -> n_species ];
+        double emf_energy[6];
+        double part_energy[ sim -> n_species ];
 
-	emf_get_energy( &sim -> emf, emf_energy );
-	double tot_emf = emf_energy[0];
-	for( i = 1; i < 6; i++ ){
-		tot_emf += emf_energy[i];
+        int total_cells = sim->emf.nx + sim->emf.gc[0] + sim->emf.gc[1];
+
+        emf_get_energy( &sim -> emf, emf_energy );
+        double tot_emf = emf_energy[0];
+        for( i = 1; i < 6; i++ ){
+                tot_emf += emf_energy[i];
+        }
+
+        double tot_part = 0;
+        for( i = 0; i < sim -> n_species; i++ ){
+                t_species* spec = &sim->species[i];
+
+                cudaMemcpy(sim->species[i].part, sim->species[i].d_part,
+                           sim->species[i].np * sizeof(t_part), cudaMemcpyDeviceToHost);
+                double total_en_spec = 0;
+                for (int p = 0; p < spec->np; p++) {
+                        float u2 = spec->part[p].ux * spec->part[p].ux +
+                                   spec->part[p].uy * spec->part[p].uy +
+                                   spec->part[p].uz * spec->part[p].uz;
+                        total_en_spec += sqrt(1.0 + u2) - 1.0;
+                }
+                spec->energy = total_en_spec * fabs(spec->q / spec->m_q);
+                tot_part += spec->energy;
 	}
-
-	double tot_part = 0;
-	for( i = 0; i < sim -> n_species; i++ ){
-		part_energy[i] = sim -> species[i].energy;
-		tot_part += part_energy[i];
-	}
-    energy[0]=tot_emf+tot_part; 	
+	energy[0]=tot_emf+tot_part;
 }
 
 /**

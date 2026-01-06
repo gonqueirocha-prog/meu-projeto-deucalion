@@ -98,6 +98,14 @@ typedef struct EMF {
 
     float3 *E_buf;  ///< E field buffer (includes guard cells)
     float3 *B_buf;  ///< B field buffer (includes guard cells)
+    
+    float3 *d_E_buf;    
+    float3 *d_B_buf;    
+    float3 *d_E;        
+    float3 *d_B;
+
+    float3 *d_E_part;
+    float3 *d_B_part;
 
     // Fields seen by particles
     // When using external fields these will be a combination of the simulation

@@ -65,19 +65,28 @@ void emf_new( t_emf *emf, int nx, float box, const float dt )
 	emf->E_buf = malloc( size );
 	emf->B_buf = malloc( size );
 
-	assert( emf->E_buf && emf->B_buf );
-
-	// zero fields
 	memset( emf->E_buf, 0, size );
-	memset( emf->B_buf, 0, size );
+        memset( emf->B_buf, 0, size );
+
+	cudaMalloc((void**)&emf->d_E_buf, size);
+        cudaMalloc((void**)&emf->d_B_buf, size);
+
+	cudaMemset(emf->d_E_buf, 0, size);
+        cudaMemset(emf->d_B_buf, 0, size);
+
+	emf->d_E = emf->d_E_buf + gc[0];
+        emf->d_B = emf->d_B_buf + gc[0];
+
+	emf->d_E_part = emf->d_E;
+        emf->d_B_part = emf->d_B;
 
 	// store nx and gc values
 	emf->nx = nx;
 	emf->gc[0] = gc[0];
 	emf->gc[1] = gc[1];
 
-    // store time step values
-    emf -> dt = dt;
+        // store time step values
+        emf -> dt = dt;
 
 	// Make E and B point to cell [0]
 	emf->E = emf->E_buf + gc[0];

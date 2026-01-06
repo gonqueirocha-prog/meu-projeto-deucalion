@@ -1,47 +1,29 @@
-# GCC options
 CC = gcc
-CFLAGS = -Ofast -g -std=c99 -pedantic -Wall
-#CFLAGS = -Kfast -std=c99 
-LDFLAGS = -lm
+NCC = nvcc
+CFLAGS = -O2 -g -I.
+NCCFLAGS = -Wno-deprecated-gpu-targets -arch=sm_80 -O2 -g -std=c++11 -I.
+LDFLAGS = -lm -L/usr/local/cuda/lib64 -lcudart
 
-#Debug options
-#CFLAGS = -g -Og -std=c99 -pedantic -fsanitize=undefined -fsanitize=address
+BIN = zpic
 
-# Intel icc compiler
-#CC = icc
-#CFLAGS = -restrict -Ofast -std=c99 -pedantic
-#LDFLAGS =
+C_SOURCES := $(wildcard *.c)
+CU_SOURCES := $(wildcard *.cu)
+HEADERS := $(wildcard *.h)
 
-# Clang options
-#CC = clang
-#CFLAGS = -Ofast -std=c99 -pedantic
-#LDFLAGS = -lm
+C_OBJS := $(patsubst %.c, %.o, $(C_SOURCES))
+CU_OBJS := $(patsubst %.cu, %.o, $(CU_SOURCES))
 
+$(BIN) : $(C_OBJS) $(CU_OBJS)
+	$(NCC) -o $(BIN) $(CU_OBJS) $(C_OBJS) $(LDFLAGS) -arch=sm_80
 
-SOURCE = current.c emf.c particles.c random.c timer.c main.c simulation.c zdf.c
+%.o: %.c $(HEADERS)
+	$(CC) -c $< -o $@ $(CFLAGS)
 
-TARGET = zpic
+%.o: %.cu $(HEADERS)
+	$(NCC) -c $< -o $@ $(NCCFLAGS)
 
-DOCSBASE = docs
-
-DOCS = $(DOCSBASE)/html/index.html
-
-OBJ = $(SOURCE:.c=.o)
-
-all : $(SOURCE) $(TARGET)
-
-docs : $(DOCS)
-
-$(TARGET) : $(OBJ)
-	$(CC) $(CFLAGS) $(OBJ) $(LDFLAGS) -o $@
-
-.c.o:
-	$(CC) -c $(CFLAGS) $< -o $@
-
-$(DOCS) : $(SOURCE)
-	@doxygen ./Doxyfile
+run: $(BIN)
+	sbatch job.sh
 
 clean:
-	@touch $(TARGET) $(OBJ)
-	rm -f $(TARGET) $(OBJ)
-	rm -rf $(DOCSBASE)
+	rm -f $(BIN) *.o

@@ -39,6 +39,8 @@ along with the ZPIC Educational code suite. If not, see <http://www.gnu.org/lice
 //#include "input/absorbing.c"
 //#include "input/density.c"
 
+extern void showIterNumber(int i);
+
 int main (int argc, const char * argv[]) {
 
 	// Initialize simulation
@@ -57,8 +59,8 @@ int main (int argc, const char * argv[]) {
     printf("n = 0, t = 0.0\n");
 
 	for (n=0,t=0.0; t<=sim.tmax; n++, t=n*sim.dt) {
-        //printf("n = %i, t = %f\n",n,t);
-
+	        //printf("n = %i, t = %f\n",n,t);
+		showIterNumber(n);
 		if ( report ( n , sim.ndump ) )	sim_report( &sim );
 
 		sim_iter( &sim );

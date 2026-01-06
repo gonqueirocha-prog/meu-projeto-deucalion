@@ -90,6 +90,7 @@ typedef struct Species {
 
 	// Particles
 	t_part *part;	///< Particle buffer
+	t_part *d_part;
 	int np;			///< Number of particles in buffer
 	int np_max;		///< Maximum number of particles in buffer
 
